@@ -1,8 +1,8 @@
 # SkyRL Blog
 
-[![Build and deploy](https://github.com/NovaSky-AI/skyrl-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/NovaSky-AI/skyrl-blog/actions/workflows/deploy.yml)
+[![Build and deploy](https://github.com/skyrl-project/skyrl-blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/skyrl-project/skyrl-blog/actions/workflows/deploy.yml)
 
-Source for [blog.skyrl.ai](https://blog.skyrl.ai), the blog of the [SkyRL](https://github.com/NovaSky-AI/SkyRL)
+Source for [blog.skyrl.ai](https://blog.skyrl.ai), the blog of the [SkyRL](https://github.com/skyrl-project/SkyRL)
 project. It is a [Next.js](https://nextjs.org) site; posts are Markdown files.
 
 To write a post, see [CONTRIBUTING.md](CONTRIBUTING.md).

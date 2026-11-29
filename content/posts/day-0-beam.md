@@ -76,13 +76,13 @@ We highlight some of our enablement work for Beam below:
 
 We made three changes:
 
-- [*Right-sized expert adapters in vLLM*](https://github.com/NovaSky-AI/SkyRL/pull/2469)*:* A common setting for LoRA training is `normalize_moe_lora=True`, which ensures that the effective capacity of the expert layer is the same as that of a dense layer. Thus each expert adapter has rank `r/top-k` (8 for r=64). However, vLLM padded every LoRA slot to the full rank. Allocating expert slots at their true rank gives \+62% decode throughput (276 → 447 tok/s/GPU), −41% per-token latency at 32 concurrent requests, and 10 GiB/GPU more KV cache (54.3 → 64.3 GiB), at PP2×TP8.   
+- [*Right-sized expert adapters in vLLM*](https://github.com/skyrl-project/SkyRL/pull/2469)*:* A common setting for LoRA training is `normalize_moe_lora=True`, which ensures that the effective capacity of the expert layer is the same as that of a dense layer. Thus each expert adapter has rank `r/top-k` (8 for r=64). However, vLLM padded every LoRA slot to the full rank. Allocating expert slots at their true rank gives \+62% decode throughput (276 → 447 tok/s/GPU), −41% per-token latency at 32 concurrent requests, and 10 GiB/GPU more KV cache (54.3 → 64.3 GiB), at PP2×TP8.   
 - *Leaner LoRA memory in vLLM*: SkyRL [recently added support](https://blog.skyrl.ai/blog/skyrl-v0-4-0) for in-memory weight syncing with LoRA and vLLM. We trimmed redundant memory allocations further to support larger models: we moved an additional copy of LoRA adapters to pinned CPU memory, and did the same for SkyRL’s receive buffer after weight syncing. These small changes had a large payoff: peak GPU memory drops by \~36 GiB per GPU with `normalize_moe_lora=false` and \~ 6GB per GPU for `normalize_moe_lora=true` (with the above expert rank fix) for the 501B model. The cost is \~4–5 s more per weight sync.   
 - *Don't keep gathered activations for LoRA in training*: As with any hunt for more performance, we discovered a new configuration flag. With sequence parallelism, Megatron-Bridge's LoRA layers save the full, all-gathered LayerNorm output for backward by default. A simple configuration flag `sequence_parallel_input_regather=True` keeps only each rank's shard and re-gathers it during the backward pass. This matters at larger context lengths, saving up to 17 GiB per GPU in a TP4EP8PP4 setup even at 32K. The default setting is not just wasteful but also has a subtle [bug](http://github.com/nvidia-nemo/megatron-bridge/issues/6453).
 
 ![](./fig1-lora-rank-slots.png)
 
-[**Support optimizer offload to disk**](https://github.com/NovaSky-AI/SkyRL/pull/2490): To support full fine-tuning on 8 B200 nodes, we initially offloaded the optimizer to CPU with Megatron's hybrid CPU optimizer. However, this wasn't enough: the total state is about \~18 Bytes per param of host RAM (12 B for the fp32 master weights and Adam moments, 4 B for the fp32 gradient copy held by Megatron, and 2 B for the offloaded bf16 weights), i.e. \~9 TB in total. With additional memory usage during colocated training, this exhausted host RAM (\~ 13.5 TB across 8 nodes) at the first optimizer step. 
+[**Support optimizer offload to disk**](https://github.com/skyrl-project/SkyRL/pull/2490): To support full fine-tuning on 8 B200 nodes, we initially offloaded the optimizer to CPU with Megatron's hybrid CPU optimizer. However, this wasn't enough: the total state is about \~18 Bytes per param of host RAM (12 B for the fp32 master weights and Adam moments, 4 B for the fp32 gradient copy held by Megatron, and 2 B for the offloaded bf16 weights), i.e. \~9 TB in total. With additional memory usage during colocated training, this exhausted host RAM (\~ 13.5 TB across 8 nodes) at the first optimizer step. 
 
 Inspired by [Miles](https://arxiv.org/abs/2609.08368), we enabled optimizer offload to disk. Each rank stores its optimizer state in a file on node-local NVMe (\~0.6-0.7 TB per node) and streams it through the GPU one chunk at a time. Each streamed optimizer step takes \~25-50 s per rank, while host RAM usage dropped from \~13.5 TB to \<= 3.2 TB (\<= 0.4 TB per node). For comparison, the optimizer step with CPU offloading takes \~35s for similar model sizes (300B-500B). Thus, offloading to disk enables a \~4x reduction and can be as fast as CPU offloading.  
 
@@ -92,9 +92,9 @@ Inspired by [Miles](https://arxiv.org/abs/2609.08368), we enabled optimizer offl
 
 **Keep router weights in fp32 during weight sync**: Typically, only the expert bias is stored in FP32, while the router weights are stored in BF16. Beam stores router weights as well in FP32, for improved RL stability. We ensured that SkyRL preserves the FP32 datatype during weight syncing between Megatron and vLLM.
 
-[**Enabling R3 with PP \> 1**](https://github.com/NovaSky-AI/SkyRL/pull/2472): Since Beam is a 501B parameter model, it is too big to serve in a single node at BF16 \- serving requires memory for model weights, temporary activations as well as large KV cache to support high concurrency rollouts with RL. Scaling out with PP is preferred to keep inter-node communication low. However, one issue we encountered was that vLLM lacked support for R3 with PP\>1, which we enabled.
+[**Enabling R3 with PP \> 1**](https://github.com/skyrl-project/SkyRL/pull/2472): Since Beam is a 501B parameter model, it is too big to serve in a single node at BF16 \- serving requires memory for model weights, temporary activations as well as large KV cache to support high concurrency rollouts with RL. Scaling out with PP is preferred to keep inter-node communication low. However, one issue we encountered was that vLLM lacked support for R3 with PP\>1, which we enabled.
 
-These optimizations enable users to train Beam on as low as 2 B200 nodes with LoRA ([example](https://github.com/NovaSky-AI/SkyRL/blob/beam-release/examples/train/models/reflection/beam/run_dapo_beam_lora_2node.sh))\! For the above LoRA run, we used 4 B200 nodes for faster training.
+These optimizations enable users to train Beam on as low as 2 B200 nodes with LoRA ([example](https://github.com/skyrl-project/SkyRL/blob/beam-release/examples/train/models/reflection/beam/run_dapo_beam_lora_2node.sh))\! For the above LoRA run, we used 4 B200 nodes for faster training.
 
 ## Conclusion {#conclusion}
 
@@ -133,7 +133,7 @@ Generation and Evaluation settings are the same as for LoRA.
 
 ### MXFP8 configuration {#mxfp8-configuration}
 
-For the MXFP8 RL run, we made the following modifications (full config [here](https://github.com/NovaSky-AI/SkyRL/blob/beam-release/examples/train/models/reflection/beam/run_dapo_beam_fp8_fullft_8node.sh)):
+For the MXFP8 RL run, we made the following modifications (full config [here](https://github.com/skyrl-project/SkyRL/blob/beam-release/examples/train/models/reflection/beam/run_dapo_beam_fp8_fullft_8node.sh)):
 
 | Config | Values |
 | :---- | :---- |

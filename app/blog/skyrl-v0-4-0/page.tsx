@@ -28,7 +28,7 @@ export default async function SkyRLV040Page() {
           </Link>
           <nav className="flex items-center gap-6 text-[14px] font-medium text-[#667085]">
             <Link href="/" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><ArrowLeft size={16} /> Blog</Link>
-            <a href="https://github.com/NovaSky-AI/SkyRL" target="_blank" rel="noreferrer" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><GitBranch size={16} /> GitHub</a>
+            <a href="https://github.com/skyrl-project/SkyRL" target="_blank" rel="noreferrer" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><GitBranch size={16} /> GitHub</a>
           </nav>
         </div>
       </header>
@@ -71,7 +71,7 @@ export default async function SkyRLV040Page() {
         <section className="mx-auto mt-4 max-w-[1200px] border-t border-[#e7e8eb] px-6 pt-12 lg:px-0" aria-labelledby="github-release-heading">
           <h2 id="github-release-heading" className="text-[32px] font-bold tracking-[-0.045em] text-[#10131a]">Github Release</h2>
           <p className="mt-4 text-[17px] leading-8 text-[#667085]">Read the full SkyRL v0.4.0 release notes and access the latest code on GitHub.</p>
-          <a href="https://github.com/NovaSky-AI/SkyRL/releases/tag/skyrl-v0.4.0" target="_blank" rel="noreferrer" className="mt-3 inline-block text-[17px] text-[#1769ff] underline decoration-1 underline-offset-4 hover:text-[#0b4dcc]">View SkyRL v0.4.0 on GitHub</a>
+          <a href="https://github.com/skyrl-project/SkyRL/releases/tag/skyrl-v0.4.0" target="_blank" rel="noreferrer" className="mt-3 inline-block text-[17px] text-[#1769ff] underline decoration-1 underline-offset-4 hover:text-[#0b4dcc]">View SkyRL v0.4.0 on GitHub</a>
         </section>
       </article>
     </main>
