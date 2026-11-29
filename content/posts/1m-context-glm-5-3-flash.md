@@ -62,7 +62,7 @@ These fixes apply to any model built on DSA, such as the DeepSeek family, not ju
 
 GLM-5.3-Flash's DSA layers weren't actually running sparse. Megatron-core's fused sparse attention kernels only accept DeepSeek-V3.2's tensor shapes. DeepSeek's (and the full GLM-5.3's) queries and keys carry 64 extra channels for rotary position embeddings (RoPE), which encode each token's position, but GLM-5.3-Flash's DSA layers use no positional embeddings (NoPE), so their queries and keys are narrower, and its pooled indexer selects 2,051 keys instead of 2,048. The kernels silently declined these shapes, and Megatron fell back to dense attention over the full S × S matrix. With every other optimization in place, that fallback used 114 GiB per GPU at 16k and ran out of memory at 32k.
 
-We pad GLM's tensors to the shapes the kernel expects ([#2388](https://github.com/NovaSky-AI/SkyRL/pull/2388)). With the sparse kernel, 16k drops to 56 GiB per GPU, half the memory, and 32k no longer runs out of memory. Among the sparse kernels, we use TileLang because it pads attention heads far less than cuDNN/FlashMLA, which uses about 3× the memory at 128k. Generally, enabling long context on new models requires checking that each layer actually runs the kernel you expect. A silent fallback looks like a memory problem, not a bug.
+We pad GLM's tensors to the shapes the kernel expects ([#2388](https://github.com/skyrl-project/SkyRL/pull/2388)). With the sparse kernel, 16k drops to 56 GiB per GPU, half the memory, and 32k no longer runs out of memory. Among the sparse kernels, we use TileLang because it pads attention heads far less than cuDNN/FlashMLA, which uses about 3× the memory at 128k. Generally, enabling long context on new models requires checking that each layer actually runs the kernel you expect. A silent fallback looks like a memory problem, not a bug.
 
 ![Sparse attention kernel: 3× less memory than cuDNN](./sparse-kernel.png)
 
@@ -70,27 +70,27 @@ We pad GLM's tensors to the shapes the kernel expects ([#2388](https://github.co
 
 **Over Time: Chunking**
 
-The indexer's score matrix grows quadratically with context: at 32k, scoring all queries at once peaked at 64 GiB per GPU, and at 128k it would reach about 1 TiB. We score and select pools a few hundred queries at a time, keeping each chunk under 2 GiB ([#2413](https://github.com/NovaSky-AI/SkyRL/pull/2413)). Indexer memory becomes constant instead of quadratic, with no loss in speed. At 32k, scoring all queries at once peaked at 64 GiB, while chunked scoring stayed around 2.3 GiB. This is similar to the idea in FlashAttention.
+The indexer's score matrix grows quadratically with context: at 32k, scoring all queries at once peaked at 64 GiB per GPU, and at 128k it would reach about 1 TiB. We score and select pools a few hundred queries at a time, keeping each chunk under 2 GiB ([#2413](https://github.com/skyrl-project/SkyRL/pull/2413)). Indexer memory becomes constant instead of quadratic, with no loss in speed. At 32k, scoring all queries at once peaked at 64 GiB, while chunked scoring stayed around 2.3 GiB. This is similar to the idea in FlashAttention.
 
 **Across GPUs: Sharding**
 
-Megatron gathers the full sequence onto every GPU in a tensor-parallel group before the indexer, so all 8 GPUs were doing the same O(S²) scoring. Now each GPU scores only its own share of the queries and then shares the selected pool indices, which are small, and cast to int32 to halve the bytes ([#2422](https://github.com/NovaSky-AI/SkyRL/pull/2422)). Each GPU does 1/8 of the indexer work. This was the largest speedup in the DSA work: at 256k on 64 B200s, the full training step went from 218 s to 102 s, 2.1× faster.
+Megatron gathers the full sequence onto every GPU in a tensor-parallel group before the indexer, so all 8 GPUs were doing the same O(S²) scoring. Now each GPU scores only its own share of the queries and then shares the selected pool indices, which are small, and cast to int32 to halve the bytes ([#2422](https://github.com/skyrl-project/SkyRL/pull/2422)). Each GPU does 1/8 of the indexer work. This was the largest speedup in the DSA work: at 256k on 64 B200s, the full training step went from 218 s to 102 s, 2.1× faster.
 
 ![Sharding the DSA indexer at 256k](./indexer-sharding.png)
 
 ## Activation Recompute {#activation-recompute}
 
-Once the DSA fixes removed the quadratic costs, ordinary activation memory became the limit. GLM-5.3-Flash uses mHC (manifold-constrained hyper-connections), which replaces the usual single residual stream with 4 parallel streams per token. Each layer reads a weighted mix of the streams and writes its output back into them, so the residual is 4× wider than a normal hidden state, and so is every activation built from it. Megatron's selective recompute keeps most of these activations alive until backward, which capped the model at about 32k tokens per sequence. Switching to full recompute, where each layer keeps only its input and reruns its forward pass during backward, raises that to 256k, about 8× more context, at the cost of about 6% more step time than no recompute and 1% more than selective recompute. Megatron disallows full recompute with mHC, but our implementation doesn't need that restriction ([#2411](https://github.com/NovaSky-AI/SkyRL/pull/2411); upstream fix in [Megatron-LM #7521](https://github.com/NVIDIA/Megatron-LM/pull/7521)).
+Once the DSA fixes removed the quadratic costs, ordinary activation memory became the limit. GLM-5.3-Flash uses mHC (manifold-constrained hyper-connections), which replaces the usual single residual stream with 4 parallel streams per token. Each layer reads a weighted mix of the streams and writes its output back into them, so the residual is 4× wider than a normal hidden state, and so is every activation built from it. Megatron's selective recompute keeps most of these activations alive until backward, which capped the model at about 32k tokens per sequence. Switching to full recompute, where each layer keeps only its input and reruns its forward pass during backward, raises that to 256k, about 8× more context, at the cost of about 6% more step time than no recompute and 1% more than selective recompute. Megatron disallows full recompute with mHC, but our implementation doesn't need that restriction ([#2411](https://github.com/skyrl-project/SkyRL/pull/2411); upstream fix in [Megatron-LM #7521](https://github.com/NVIDIA/Megatron-LM/pull/7521)).
 
 ![Full recompute: half the memory, about the same step time](./full-recompute.png)
 
 ### Releasing Stale MoE Router State {#releasing-stale-moe-router-state}
 
-Full recompute exposed a memory leak that affects any MoE model. Megatron's MoE layer holds onto its router probabilities after the forward pass. Without recompute, this costs nothing, since the forward graph has to stay alive until backward anyway. With full recompute, though, each layer's forward reruns during backward, and the stale reference keeps every recomputed graph alive for the rest of the backward pass. Releasing the probabilities once the forward is done saves about 41 GiB per GPU at 256k ([#2433](https://github.com/NovaSky-AI/SkyRL/pull/2433)).
+Full recompute exposed a memory leak that affects any MoE model. Megatron's MoE layer holds onto its router probabilities after the forward pass. Without recompute, this costs nothing, since the forward graph has to stay alive until backward anyway. With full recompute, though, each layer's forward reruns during backward, and the stale reference keeps every recomputed graph alive for the rest of the backward pass. Releasing the probabilities once the forward is done saves about 41 GiB per GPU at 256k ([#2433](https://github.com/skyrl-project/SkyRL/pull/2433)).
 
 ### Offloading Activation Checkpoints to CPU {#offloading-activation-checkpoints-to-cpu}
 
-Even with full recompute, each layer keeps its input on the GPU until backward. With mHC, that input is the 4-stream residual, 4× wider than a normal hidden state: roughly 180 GB per GPU across 45 layers at 1M tokens. These inputs sit unused between the forward and backward passes, so we move them to CPU memory and bring them back when backward needs them ([#2412](https://github.com/NovaSky-AI/SkyRL/pull/2412)). The patch works for any Megatron model, not just GLM.
+Even with full recompute, each layer keeps its input on the GPU until backward. With mHC, that input is the 4-stream residual, 4× wider than a normal hidden state: roughly 180 GB per GPU across 45 layers at 1M tokens. These inputs sit unused between the forward and backward passes, so we move them to CPU memory and bring them back when backward needs them ([#2412](https://github.com/skyrl-project/SkyRL/pull/2412)). The patch works for any Megatron model, not just GLM.
 
 At 256k, offloading cuts peak memory from 142 to 98 GiB per GPU and adds 21% to step time (84 s → 102 s). At 512k it's required: without it, the step runs out of memory. Below that, we only turn it on when the context wouldn't fit otherwise.
 
@@ -111,13 +111,13 @@ At 1M tokens, even with everything else in place, a single sequence's activation
 
 ### KDA: Communicate the Smallest Tensor {#kda-communicate-the-smallest-tensor}
 
-Megatron's Ulysses implementation exchanges the projected queries, keys, values, and gates, which are about 10× wider than the hidden state ([#2418](https://github.com/NovaSky-AI/SkyRL/pull/2418)). We gather the hidden state instead and have each GPU project only its own heads ([#2437](https://github.com/NovaSky-AI/SkyRL/pull/2437)). At CP2, this sends about 5× fewer bytes into each KDA layer, since the all-to-all only sends the heads that live on the other ranks. Communication is only part of the step, so the end-to-end gain is smaller: a 1M step went from 335 s to 307 s (−8%). Generally, we want to move the communication where the tensor is smallest. *(To learn more about how the different parallelism schemes interact with the KDA layer see the [Appendix](#appendix).)*
+Megatron's Ulysses implementation exchanges the projected queries, keys, values, and gates, which are about 10× wider than the hidden state ([#2418](https://github.com/skyrl-project/SkyRL/pull/2418)). We gather the hidden state instead and have each GPU project only its own heads ([#2437](https://github.com/skyrl-project/SkyRL/pull/2437)). At CP2, this sends about 5× fewer bytes into each KDA layer, since the all-to-all only sends the heads that live on the other ranks. Communication is only part of the step, so the end-to-end gain is smaller: a 1M step went from 335 s to 307 s (−8%). Generally, we want to move the communication where the tensor is smallest. *(To learn more about how the different parallelism schemes interact with the KDA layer see the [Appendix](#appendix).)*
 
 ![Context parallelism for KDA at CP2: all-to-all vs. all-gather](./kda-cp.svg)
 
 ### DSA: Gather by Token Position {#dsa-gather-by-token-position}
 
-To balance causal attention, Megatron gives each GPU an early and a late chunk of the sequence (a "zigzag"), then gathers the indexer's keys from all GPUs back into sequence order. It didn't do the same for the k-pool gate scores that weight each key within a pool, so each GPU had keys for the whole sequence but scores only for its own tokens. We gather and reorder the gate scores exactly like the keys, so each pool combines matching keys and scores ([#2418](https://github.com/NovaSky-AI/SkyRL/pull/2418)).
+To balance causal attention, Megatron gives each GPU an early and a late chunk of the sequence (a "zigzag"), then gathers the indexer's keys from all GPUs back into sequence order. It didn't do the same for the k-pool gate scores that weight each key within a pool, so each GPU had keys for the whole sequence but scores only for its own tokens. We gather and reorder the gate scores exactly like the keys, so each pool combines matching keys and scores ([#2418](https://github.com/skyrl-project/SkyRL/pull/2418)).
 
 Going from 512k without CP to 1M with CP2, aggregate throughput drops from 18.2k to 13.7k tokens/s. Splitting each sequence over 2 GPUs halves the number of sequences trained in parallel, and each step pays for the exchange. The indexer's quadratic cost also keeps growing with length. That's why we only use CP when a sequence wouldn't fit otherwise.
 
@@ -125,11 +125,11 @@ Going from 512k without CP to 1M with CP2, aggregate throughput drops from 18.2k
 
 GLM-5.3-Flash trains in bf16, but in two places Megatron upcasts a tensor to fp32 and then stores or sends the fp32 copy, even though nothing needs the extra precision. Each is a hidden 2× cost in memory or communication.
 
-**The mHC projection** ([#2434](https://github.com/NovaSky-AI/SkyRL/pull/2434))
+**The mHC projection** ([#2434](https://github.com/skyrl-project/SkyRL/pull/2434))
 
 The mHC projection runs in fp32, and autograd saved the fp32 copy of its input, a second, twice-as-large copy of a tensor already kept in bf16. We recompute the cast in backward instead of storing it, since a cast is almost free to redo. This saves 8 GiB at 512k (152 → 144 GiB), and much more without full recompute.
 
-**The MoE combine** ([#2414](https://github.com/NovaSky-AI/SkyRL/pull/2414))
+**The MoE combine** ([#2414](https://github.com/skyrl-project/SkyRL/pull/2414))
 
 Expert outputs were upcast to fp32 before the reduce-scatter across expert-TP ranks. With 2 ranks, that reduction is a single addition, which NCCL already performs in fp32 and rounds once. So reducing in bf16 gives the same result with half the bytes and no fp32 copy. At 512k, fp32 runs out of memory and bf16 fits at 144 GiB. With more than 2 ranks (and/or with NVLS, which reduces inside the NVSwitch), bf16 partial sums are rounded at each step, so we keep fp32 there.
 
@@ -139,7 +139,7 @@ Both changes are exact: the mHC fix is bit-identical to the original, and the bf
 
 Everything above used random weights and random tokens. Here we check correctness and show what changes on real data.
 
-Real data broke the setup. Fine-tuning on real books from ProLong-512K ([Gao et al., 2024](https://arxiv.org/abs/2410.02660)) ran out of memory at 512k, where random-token runs fit easily. Real text routes unevenly across experts: the busiest GPU got about 4× the average tokens. For MoE models, random-token memory benchmarks underestimate the real peak. Running the MoE layer over the sequence in chunks fixes it ([#2468](https://github.com/NovaSky-AI/SkyRL/pull/2468)).
+Real data broke the setup. Fine-tuning on real books from ProLong-512K ([Gao et al., 2024](https://arxiv.org/abs/2410.02660)) ran out of memory at 512k, where random-token runs fit easily. Real text routes unevenly across experts: the busiest GPU got about 4× the average tokens. For MoE models, random-token memory benchmarks underestimate the real peak. Running the MoE layer over the sequence in chunks fixes it ([#2468](https://github.com/skyrl-project/SkyRL/pull/2468)).
 
 ### Results {#results}
 

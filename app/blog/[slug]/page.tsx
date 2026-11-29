@@ -46,7 +46,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
           </Link>
           <nav className="flex items-center gap-6 text-[14px] font-medium text-[#667085]">
             <Link href="/" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><ArrowLeft size={16} /> Blog</Link>
-            <a href="https://github.com/NovaSky-AI/SkyRL" target="_blank" rel="noreferrer" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><GitBranch size={16} /> GitHub</a>
+            <a href="https://github.com/skyrl-project/SkyRL" target="_blank" rel="noreferrer" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><GitBranch size={16} /> GitHub</a>
           </nav>
         </div>
       </header>

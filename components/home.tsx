@@ -39,7 +39,7 @@ export default function Home({ posts, featured }: { posts: PostSummary[]; featur
           </a>
           <nav className="hidden items-center gap-8 text-[14px] font-medium text-[#667085] md:flex">
             <a href="#articles" className="transition-colors hover:text-[#1769ff]">Articles</a>
-            <a href="https://github.com/NovaSky-AI/SkyRL" target="_blank" rel="noreferrer" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><GitBranch size={16} /> GitHub</a>
+            <a href="https://github.com/skyrl-project/SkyRL" target="_blank" rel="noreferrer" className="flex items-center gap-2 transition-colors hover:text-[#1769ff]"><GitBranch size={16} /> GitHub</a>
           </nav>
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => setDark((value) => !value)} aria-label="Toggle theme" className="rounded-full p-2 text-[#667085] transition hover:bg-black/5 hover:text-[#1769ff] dark:hover:bg-white/10">
@@ -91,7 +91,7 @@ export default function Home({ posts, featured }: { posts: PostSummary[]; featur
               {filteredPosts.length === 0 && <p className="py-12 text-sm text-[#667085]">No articles match that search.</p>}
             </div>
           </div>
-          <aside id="about" className="md:pt-1"><p className="mb-5 text-[11px] font-bold tracking-[0.16em] text-[#98a2b3]">ABOUT SKYRL</p><p className="text-[15px] leading-7 text-[#667085]">SkyRL is a modular full-stack reinforcement learning library for large language models, built by NovaSky AI and the open-source community.</p><a href="https://github.com/NovaSky-AI/SkyRL" target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-[13px] font-semibold text-[#1769ff]">Explore SkyRL <ArrowUpRight size={15} /></a></aside>
+          <aside id="about" className="md:pt-1"><p className="mb-5 text-[11px] font-bold tracking-[0.16em] text-[#98a2b3]">ABOUT SKYRL</p><p className="text-[15px] leading-7 text-[#667085]">SkyRL is a modular full-stack reinforcement learning library for large language models, built by NovaSky AI and the open-source community.</p><a href="https://github.com/skyrl-project/SkyRL" target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-[13px] font-semibold text-[#1769ff]">Explore SkyRL <ArrowUpRight size={15} /></a></aside>
         </section>
       </main>
       <footer className={dark ? 'border-t border-white/10' : 'border-t border-[#e7e8eb]'}><div className="mx-auto flex max-w-[1120px] flex-col gap-3 px-6 py-8 text-[12px] text-[#98a2b3] sm:flex-row sm:items-center sm:justify-between lg:px-0"><span>© 2026 SkyRL AI</span><span>Built in the open for the open AI community.</span></div></footer>
